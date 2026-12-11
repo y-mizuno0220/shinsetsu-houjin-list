@@ -1,0 +1,115 @@
+/* ===== 全体 ===== */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+  color: #1f2933;
+  background: #f3f5f8;
+  line-height: 1.6;
+}
+
+.site-header {
+  background: #1d3557;
+  color: #fff;
+  padding: 20px 24px;
+}
+.site-header h1 { margin: 0; font-size: 1.5rem; }
+.site-header p { margin: 4px 0 0; font-size: 0.9rem; opacity: 0.85; }
+
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 16px;
+}
+
+.card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.card h2 {
+  margin: 0 0 14px;
+  font-size: 1.15rem;
+  border-left: 4px solid #1d3557;
+  padding-left: 10px;
+}
+
+/* ===== フォーム ===== */
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.form-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: #52606d;
+}
+select, input, textarea {
+  font: inherit;
+  padding: 7px 9px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.btn {
+  font: inherit;
+  padding: 7px 16px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.btn:hover { background: #eef1f5; }
+.btn:disabled { cursor: default; opacity: 0.55; }
+.btn-primary { background: #1d3557; border-color: #1d3557; color: #fff; }
+.btn-primary:hover { background: #2a4a75; }
+
+.message { min-height: 1.6em; margin: 0 0 8px; font-size: 0.9rem; color: #52606d; }
+.message.error { color: #c0392b; }
+.count { font-size: 0.9rem; color: #52606d; padding-bottom: 8px; }
+
+/* ===== テーブル ===== */
+.table-wrap { overflow-x: auto; max-height: 480px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { padding: 8px 10px; border-bottom: 1px solid #e4e7eb; text-align: left; vertical-align: top; }
+th { background: #f3f5f8; position: sticky; top: 0; white-space: nowrap; }
+td.nowrap { white-space: nowrap; }
+td.empty { text-align: center; color: #7b8794; padding: 24px; }
+
+/* ===== フッター ===== */
+.site-footer {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 8px 16px 32px;
+  font-size: 0.78rem;
+  color: #7b8794;
+}
+
+/* ===== マイリスト ===== */
+.company-name { font-weight: bold; }
+.sub { font-size: 0.8rem; color: #7b8794; }
+.memo-input { width: 100%; min-width: 180px; resize: vertical; }
+
+/* ステータスごとに行の左端へ色を付ける（地図のピンと同じ色） */
+#mylist-table tbody tr[data-status] td:first-child { border-left: 5px solid var(--status-color); }
+tr[data-status="未連絡"] { --status-color: #7b8794; }
+tr[data-status="連絡済"] { --status-color: #2f80ed; }
+tr[data-status="商談中"] { --status-color: #27ae60; }
+tr[data-status="見送り"] { --status-color: #c0392b; }
+
+/* ===== 地図 ===== */
+#map { height: 460px; border-radius: 6px; border: 1px solid #e4e7eb; }
+.pin { background: none; border: none; } /* Leaflet 標準の白い四角を消す */
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.85rem; margin-bottom: 6px; }
+.legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.popup-memo { margin-top: 4px; padding-top: 4px; border-top: 1px solid #e4e7eb; white-space: pre-wrap; }

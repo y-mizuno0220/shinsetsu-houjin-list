@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新設法人 営業リスト</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>新設法人 営業リスト</h1>
+    <p>新しく設立された法人を探して、営業先リストとして管理できます。</p>
+  </header>
+
+  <main>
+    <!-- 機能1：検索 -->
+    <section class="card" id="search-section">
+      <h2>新設法人を検索</h2>
+      <form id="search-form" class="form-row">
+        <label>都道府県
+          <select id="pref"></select>
+        </label>
+        <label>期間
+          <select id="days">
+            <option value="7">直近7日</option>
+            <option value="14">直近14日</option>
+            <option value="30">直近30日</option>
+          </select>
+        </label>
+        <button type="submit" id="search-btn" class="btn btn-primary">検索</button>
+      </form>
+      <p id="search-message" class="message"></p>
+
+      <div class="form-row">
+        <label>市区町村名で絞り込み
+          <input type="search" id="city-filter" placeholder="例：渋谷区">
+        </label>
+        <span id="result-count" class="count"></span>
+      </div>
+
+      <div class="table-wrap">
+        <table id="result-table">
+          <thead>
+            <tr>
+              <th>法人番号指定日</th>
+              <th>商号</th>
+              <th>所在地</th>
+              <th>法人番号</th>
+              <th>マイリスト</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 機能2・3：マイリスト -->
+    <section class="card" id="mylist-section">
+      <h2>マイリスト <span id="mylist-count" class="count"></span></h2>
+      <div class="form-row">
+        <button type="button" id="csv-btn" class="btn">CSV出力</button>
+      </div>
+      <div class="table-wrap">
+        <table id="mylist-table">
+          <thead>
+            <tr>
+              <th>会社</th>
+              <th>ステータス</th>
+              <th>メモ</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 機能5：地図 -->
+    <section class="card" id="map-section">
+      <h2>地図</h2>
+      <div id="map-legend" class="legend"></div>
+      <p id="map-message" class="message"></p>
+      <div id="map"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>このサービスは、国税庁法人番号システムのWeb-API機能を利用して取得した情報をもとに作成しているが、サービスの内容は国税庁によって保証されたものではない。</p>
+    <p>地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>／住所検索：国土地理院</p>
+  </footer>
+
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

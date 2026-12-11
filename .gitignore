@@ -1,0 +1,20 @@
+# 秘密情報（アプリケーションIDなどを書いたファイルは絶対にコミットしない）
+.env
+.env.*
+*.secret
+secrets.*
+app_id.txt
+
+# clasp（GASのコマンドラインツール）の認証情報・設定
+.clasprc.json
+.clasp.json
+
+# OS・エディタが自動で作るファイル
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# その他
+node_modules/
+*.log
