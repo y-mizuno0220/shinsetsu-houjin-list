@@ -310,6 +310,31 @@ function onDeleteClick() {
 /* =====================================================
  * 機能4：CSV出力（BOM付きUTF-8）
  * ===================================================== */
+// CSV の列の並びと見出し。出力と読み込みの両方でこの表を使う
+const CSV_COLUMNS = [
+  { key: 'corporateNumber', label: '法人番号', keepText: true },
+  { key: 'name', label: '商号' },
+  { key: 'address', label: '所在地' },
+  { key: 'postCode', label: '郵便番号', keepText: true },
+  { key: 'assignmentDate', label: '法人番号指定日' },
+  { key: 'status', label: 'ステータス' },
+  { key: 'memo', label: 'メモ' },
+  { key: 'addedAt', label: '追加日' }
+];
+
+/**
+ * Excel で数字として扱われると困る値（法人番号・郵便番号）を ="..." の形にする。
+ * こうすると Excel は文字として表示するので、
+ *  - 13桁の法人番号が 9.00E+12 のように崩れない
+ *  - 郵便番号の先頭の 0 が消えない
+ * 編集して保存しても、そのまま正しい値で書き戻される。
+ */
+function csvTextCell(value) {
+  const text = String(value == null ? '' : value).replace(/"/g, '');
+  if (text === '') return '""';
+  return '"=""' + text + '"""';
+}
+
 /** 1つの値を CSV 用の文字列にする */
 function csvCell(value) {
   let text = String(value == null ? '' : value);
@@ -321,13 +346,15 @@ function csvCell(value) {
 
 /** マイリストを CSV の文字列にする */
 function buildCsv(list) {
-  const rows = [['法人番号', '商号', '所在地', '郵便番号', '法人番号指定日', 'ステータス', 'メモ', '追加日']];
-  list.forEach(function (c) {
-    rows.push([c.corporateNumber, c.name, c.address, c.postCode, c.assignmentDate, c.status, c.memo, c.addedAt]);
+  const header = CSV_COLUMNS.map(function (col) {
+    return csvCell(col.label);
+  }).join(',');
+  const lines = list.map(function (c) {
+    return CSV_COLUMNS.map(function (col) {
+      return col.keepText ? csvTextCell(c[col.key]) : csvCell(c[col.key]);
+    }).join(',');
   });
-  return rows.map(function (row) {
-    return row.map(csvCell).join(',');
-  }).join('\r\n') + '\r\n';
+  return [header].concat(lines).join('\r\n') + '\r\n';
 }
 
 /** CSV出力ボタンが押されたとき */
@@ -346,6 +373,224 @@ function onCsvClick() {
   $link[0].click();
   $link.remove();
   URL.revokeObjectURL(url);
+}
+
+/* =====================================================
+ * 機能6：CSV読み込み（編集したCSVをマイリストに戻す）
+ * ===================================================== */
+/**
+ * CSV の文字列を「行の配列（1行＝値の配列）」に分解する。
+ * " で囲まれた値の中のカンマ・改行・"" も正しく扱うため、1文字ずつ読んでいく。
+ */
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false; // いま " の中にいるか
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } // "" は " 1文字
+      else if (ch === '"') { inQuotes = false; }                    // 囲みの終わり
+      else { cell += ch; }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++; // 改行コード \r\n は1つの改行
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell !== '' || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+
+  // 空の行（Excel が最後に付けることがある）は捨てる
+  return rows.filter(function (r) {
+    return r.some(function (v) { return v.trim() !== ''; });
+  });
+}
+
+/** 出力時に付けた目印（="..." や先頭の '）を外す */
+function cleanCell(value) {
+  let text = String(value == null ? '' : value).trim();
+  const m = text.match(/^="(.*)"$/);
+  if (m) text = m[1];
+  if (/^'[=+\-@]/.test(text)) text = text.slice(1);
+  return text;
+}
+
+/** 日付を YYYY-MM-DD にそろえる（Excel は 2026/12/10 の形に変えて保存するため） */
+function normalizeDate(value) {
+  const m = value.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+  if (!m) return value;
+  return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+}
+
+/** 郵便番号を7桁の数字にそろえる（ハイフンを外し、消えた先頭の 0 を戻す） */
+function normalizePostCode(value) {
+  const digits = value.replace(/[^0-9]/g, '');
+  return digits === '' ? '' : digits.padStart(7, '0');
+}
+
+/**
+ * ファイルの中身を文字列にする。
+ * まず UTF-8 として読み、失敗したら Shift_JIS として読む
+ * （Excel で「CSV（コンマ区切り）」を選んで保存すると Shift_JIS になるため）。
+ */
+function decodeCsvFile(buffer) {
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch (e) {
+    text = new TextDecoder('shift_jis').decode(buffer);
+  }
+  return text.replace(/^﻿/, ''); // 先頭の BOM を外す
+}
+
+/**
+ * CSV の中身とマイリストを見比べて、何を追加・更新するかの「計画」を作る。
+ * ここではまだ保存しない（確認画面で OK が押されてから保存する）。
+ */
+function planImport(rows, currentList) {
+  if (rows.length === 0) throw new Error('CSV が空です。');
+
+  // 見出し行から「どの列に何が入っているか」を調べる（列の順番を入れ替えても読める）
+  const header = rows[0].map(cleanCell);
+  const index = {};
+  CSV_COLUMNS.forEach(function (col) {
+    index[col.key] = header.indexOf(col.label);
+  });
+  if (index.corporateNumber === -1) {
+    throw new Error('「法人番号」の列が見つかりません。このアプリで出力したCSVを使ってください。');
+  }
+
+  // 元のマイリストを壊さないよう、コピーに対して変更していく
+  const list = currentList.map(function (c) { return Object.assign({}, c); });
+  const byNumber = {}; // 法人番号 → 会社 の対応表（探しやすくするため）
+  list.forEach(function (c) { byNumber[c.corporateNumber] = c; });
+
+  const plan = { list: list, added: 0, updated: 0, unchanged: 0, errors: [] };
+  const seen = {}; // CSV の中で同じ法人番号が2回出てこないか調べる
+
+  rows.slice(1).forEach(function (cells, i) {
+    const line = i + 2; // Excel の行番号（見出しが1行目）
+    const get = function (key) {
+      return index[key] === -1 ? null : cleanCell(cells[index[key]]); // 列が無ければ null
+    };
+
+    const number = get('corporateNumber');
+    if (/e\+/i.test(number)) {
+      plan.errors.push(line + '行目：法人番号が「' + number + '」になっています（Excel で指数表示に変わったため）');
+      return;
+    }
+    if (!/^\d{13}$/.test(number)) {
+      plan.errors.push(line + '行目：法人番号「' + number + '」が13桁の数字ではありません');
+      return;
+    }
+    if (seen[number]) {
+      plan.errors.push(line + '行目：法人番号 ' + number + ' が ' + seen[number] + '行目と重複しています');
+      return;
+    }
+    seen[number] = line;
+
+    // CSV に書かれていた値を集める（列が無い項目は変更しない）
+    const values = {};
+    ['name', 'address', 'memo'].forEach(function (key) {
+      if (get(key) !== null) values[key] = get(key);
+    });
+    if (get('postCode') !== null) values.postCode = normalizePostCode(get('postCode'));
+    if (get('assignmentDate') !== null) values.assignmentDate = normalizeDate(get('assignmentDate'));
+    if (get('addedAt') !== null) values.addedAt = normalizeDate(get('addedAt'));
+    if (get('status') !== null) {
+      if (STATUSES.indexOf(get('status')) === -1) {
+        plan.errors.push(line + '行目：ステータス「' + get('status') + '」は使えません（' + STATUSES.join('／') + ' のどれか）');
+        return;
+      }
+      values.status = get('status');
+    }
+
+    const existing = byNumber[number];
+    if (existing) {
+      const changed = Object.keys(values).some(function (key) {
+        return (existing[key] || '') !== values[key];
+      });
+      if (changed) {
+        Object.assign(existing, values);
+        plan.updated++;
+      } else {
+        plan.unchanged++;
+      }
+      return;
+    }
+
+    if (!values.name) {
+      plan.errors.push(line + '行目：マイリストに無い会社ですが、商号が空です');
+      return;
+    }
+    const company = Object.assign({
+      corporateNumber: number, name: '', address: '', postCode: '',
+      assignmentDate: '', status: '未連絡', memo: '', addedAt: ''
+    }, values);
+    if (!company.addedAt) company.addedAt = daysAgo(0);
+    list.push(company);
+    byNumber[number] = company;
+    plan.added++;
+  });
+  return plan;
+}
+
+/** ファイルが選ばれたとき */
+function onCsvFileChange() {
+  const input = this;
+  const file = input.files[0];
+  if (!file) return;
+  const $msg = $('#import-message').removeClass('error').text('');
+
+  file.arrayBuffer().then(function (buffer) {
+    let plan;
+    try {
+      plan = planImport(parseCsv(decodeCsvFile(buffer)), loadMyList());
+    } catch (err) {
+      $msg.addClass('error').text('読み込めませんでした：' + err.message);
+      return;
+    }
+    const errorText = plan.errors.length ? '\n読み込めなかった行：\n' + plan.errors.join('\n') : '';
+
+    if (plan.added + plan.updated === 0) {
+      $msg.toggleClass('error', plan.errors.length > 0).text('変更はありませんでした。' + errorText);
+      return;
+    }
+
+    // 何が起きるかを見せて、OK のときだけ保存する
+    let text = '「' + file.name + '」を読み込みます。\n\n' +
+      '追加：' + plan.added + ' 件\n' +
+      '更新：' + plan.updated + ' 件\n' +
+      '変更なし：' + plan.unchanged + ' 件\n';
+    if (plan.errors.length) {
+      text += '読み込めない行：' + plan.errors.length + ' 件（この行は無視します）\n';
+    }
+    text += '\nCSV に無い会社は、マイリストからは消えません。';
+    if (!confirm(text)) return;
+
+    saveMyList(plan.list);
+    renderMyList();
+    if (searchResults.length) renderResults(); // 検索結果の「追加済み」表示を更新
+    renderMap(true);
+    $msg.toggleClass('error', plan.errors.length > 0)
+      .text('読み込みました（追加 ' + plan.added + ' 件／更新 ' + plan.updated + ' 件）' + errorText);
+  }).finally(function () {
+    input.value = ''; // 同じファイルをもう一度選んでも反応するように空にする
+  });
 }
 
 /* =====================================================
@@ -514,6 +759,9 @@ $(function () {
     .on('input', '.memo-input', onMemoInput)
     .on('click', '.delete-btn', onDeleteClick);
   $('#csv-btn').on('click', onCsvClick);
+  // 見た目のそろったボタンを押したら、隠してあるファイル選択を開く
+  $('#import-btn').on('click', function () { $('#csv-file').trigger('click'); });
+  $('#csv-file').on('change', onCsvFileChange);
   renderMyList();
   initMap();
   renderMap(true);

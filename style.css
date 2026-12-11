@@ -114,3 +114,6 @@ tr[data-status="見送り"] { --status-color: #c0392b; }
 .legend-item { display: inline-flex; align-items: center; gap: 5px; }
 .legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .popup-memo { margin-top: 4px; padding-top: 4px; border-top: 1px solid #e4e7eb; white-space: pre-wrap; }
+
+/* ===== CSV読み込み ===== */
+#import-message { white-space: pre-line; } /* エラーの一覧を1行ずつ表示する */

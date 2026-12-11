@@ -60,7 +60,10 @@
       <h2>マイリスト <span id="mylist-count" class="count"></span></h2>
       <div class="form-row">
         <button type="button" id="csv-btn" class="btn">CSV出力</button>
+        <button type="button" id="import-btn" class="btn">CSV読み込み</button>
+        <input type="file" id="csv-file" accept=".csv,text/csv" hidden>
       </div>
+      <p id="import-message" class="message"></p>
       <div class="table-wrap">
         <table id="mylist-table">
           <thead>
