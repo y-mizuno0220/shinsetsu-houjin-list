@@ -3,21 +3,60 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>新設法人 営業リスト</title>
+  <title>飛び込み営業リスト</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="site-header">
-    <h1>新設法人 営業リスト</h1>
-    <p>新しく設立された法人を探して、営業先リストとして管理できます。</p>
+    <h1>飛び込み営業リスト</h1>
+    <p>新しく設立された法人を探して、訪問先リストとして管理できます。</p>
   </header>
 
   <main>
-    <!-- 機能1：検索 -->
-    <section class="card" id="search-section">
-      <h2>新設法人を検索</h2>
-      <form id="search-form" class="form-row">
+    <!-- 地図（どちらのタブでも上に表示する） -->
+    <section class="card map-card">
+      <div id="map-legend" class="legend"></div>
+      <div id="map"></div>
+      <p id="map-message" class="message"></p>
+    </section>
+
+    <!-- タブ -->
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab" data-tab="list" role="tab">マイリスト <span id="mylist-count" class="count"></span></button>
+      <button type="button" class="tab" data-tab="search" role="tab">新設法人を探す</button>
+    </nav>
+
+    <!-- マイリスト -->
+    <section class="card tab-panel" id="tab-list" role="tabpanel">
+      <div class="toolbar">
+        <button type="button" id="locate-btn" class="btn btn-primary">📍 現在地から近い順</button>
+        <label>並び順
+          <select id="sort">
+            <option value="added">追加した順</option>
+            <option value="near">現在地から近い順</option>
+          </select>
+        </label>
+        <label>表示
+          <select id="status-filter">
+            <option value="all">すべて</option>
+            <option value="todo">次に行く会社（未訪問・不在）</option>
+            <option value="active">見送りを除く</option>
+          </select>
+        </label>
+      </div>
+      <p id="list-message" class="message"></p>
+      <div id="mylist"></div>
+      <div class="toolbar csv-tools">
+        <button type="button" id="csv-btn" class="btn">CSV出力</button>
+        <button type="button" id="import-btn" class="btn">CSV読み込み</button>
+        <input type="file" id="csv-file" accept=".csv,text/csv" hidden>
+      </div>
+    </section>
+
+    <!-- 新設法人を探す -->
+    <section class="card tab-panel" id="tab-search" role="tabpanel" hidden>
+      <form id="search-form" class="toolbar">
         <label>都道府県
           <select id="pref"></select>
         </label>
@@ -30,61 +69,24 @@
         </label>
         <button type="submit" id="search-btn" class="btn btn-primary">検索</button>
       </form>
-      <p id="search-message" class="message"></p>
 
-      <div class="form-row">
+      <div class="toolbar">
         <label>市区町村名で絞り込み
           <input type="search" id="city-filter" placeholder="例：渋谷区">
         </label>
+        <label class="check">
+          <input type="checkbox" id="hide-hard">
+          訪問しにくい会社を隠す
+        </label>
+      </div>
+      <p class="hint">「バーチャルオフィスの可能性」「住居の可能性」などの目印は住所から推測したものです。</p>
+
+      <div class="toolbar">
         <span id="result-count" class="count"></span>
+        <button type="button" id="show-results-on-map" class="btn" disabled>検索結果を地図に表示</button>
       </div>
-
-      <div class="table-wrap">
-        <table id="result-table">
-          <thead>
-            <tr>
-              <th>法人番号指定日</th>
-              <th>商号</th>
-              <th>所在地</th>
-              <th>法人番号</th>
-              <th>マイリスト</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 機能2・3：マイリスト -->
-    <section class="card" id="mylist-section">
-      <h2>マイリスト <span id="mylist-count" class="count"></span></h2>
-      <div class="form-row">
-        <button type="button" id="csv-btn" class="btn">CSV出力</button>
-        <button type="button" id="import-btn" class="btn">CSV読み込み</button>
-        <input type="file" id="csv-file" accept=".csv,text/csv" hidden>
-      </div>
-      <p id="import-message" class="message"></p>
-      <div class="table-wrap">
-        <table id="mylist-table">
-          <thead>
-            <tr>
-              <th>会社</th>
-              <th>ステータス</th>
-              <th>メモ</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 機能5：地図 -->
-    <section class="card" id="map-section">
-      <h2>地図</h2>
-      <div id="map-legend" class="legend"></div>
-      <p id="map-message" class="message"></p>
-      <div id="map"></div>
+      <p id="search-message" class="message"></p>
+      <div id="result-list"></div>
     </section>
   </main>
 
