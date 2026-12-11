@@ -27,8 +27,6 @@ const PREFS = [
  * ステータス（飛び込み営業向け）
  * ===================================================== */
 const STATUSES = ['未訪問', '不在', '面談済', '商談中', '見送り'];
-// 訪問したときに記録できる結果（「未訪問」は訪問していない状態なので含めない）
-const VISIT_RESULTS = ['不在', '面談済', '商談中', '見送り'];
 // 「次に行くべき会社」のステータス
 const TODO_STATUSES = ['未訪問', '不在'];
 // 前のバージョンのステータス名 → 新しい名前（保存済みのデータや古いCSVを読み替える）
@@ -74,71 +72,6 @@ function fullAddress(item) {
 /** Google マップで、その住所までの経路（徒歩）を開く URL */
 function routeUrl(address) {
   return 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(address);
-}
-
-/* =====================================================
- * 機能4：訪問しにくい住所を見分ける
- * ===================================================== */
-/**
- * 住所から「建物」を表すところまでを取り出す（階や部屋番号の違いは同じ建物とみなす）。
- * 例：東京都新宿区西新宿３丁目３番１３号西新宿水間ビル６階 → 東京都新宿区西新宿３丁目３番１３号
- * 「〇号」「〇番地〇」「〇－〇」のうち、住所の前から見て最初に出てくるところで区切る。
- */
-function buildingKey(address) {
-  const m = String(address || '').match(/^.*?(?:[0-9０-９]+号|[0-9０-９]+番地(?:[0-9０-９]+)?(?:[－\-][0-9０-９]+)*|[0-9０-９]+(?:[－\-][0-9０-９]+)+)/);
-  return m ? m[0] : String(address || '');
-}
-
-/** 検索結果の各社に「同じ建物にある新設法人の数」を付ける */
-function countSameBuilding(items) {
-  const counts = {};
-  items.forEach(function (item) {
-    const key = buildingKey(fullAddress(item));
-    counts[key] = (counts[key] || 0) + 1;
-  });
-  items.forEach(function (item) {
-    item.sameBuildingCount = counts[buildingKey(fullAddress(item))];
-  });
-}
-
-// 住居によく使われる建物名
-const RESIDENTIAL_WORDS = /マンション|ハイツ|コーポ|アパート|レジデンス|レジディア|メゾン|ハイム|ヴィラ|パレス/;
-// 事務所の建物によく使われる言葉
-const OFFICE_WORDS = /ビル|ＢＬＤ|BLD|階|オフィス/;
-
-/**
- * 飛び込みで会えない可能性がある理由を返す。
- * level が warn のものは「訪問しにくい会社を隠す」で非表示になる。
- */
-function cautionFlags(address, sameBuildingCount) {
-  const flags = [];
-  const count = Number(sameBuildingCount) || 0;
-  if (count >= 5) {
-    flags.push({ level: 'warn', text: '同じ建物に' + count + '社（バーチャルオフィスの可能性）' });
-  } else if (count >= 2) {
-    flags.push({ level: 'info', text: '同じ建物に' + count + '社' });
-  }
-  if (RESIDENTIAL_WORDS.test(address) || (/号室/.test(address) && !OFFICE_WORDS.test(address))) {
-    flags.push({ level: 'warn', text: '住居の可能性' });
-  }
-  // 「〇〇会計事務所内」「〇〇方」のように、他の会社や人の住所を借りている
-  if (/[0-9０-９].*[^0-9０-９\s](内|方|気付)$/.test(address)) {
-    flags.push({ level: 'warn', text: '他社・他人の住所内' });
-  }
-  return flags;
-}
-
-function hasWarning(flags) {
-  return flags.some(function (f) { return f.level === 'warn'; });
-}
-
-/** 注意の目印（バッジ）を作る */
-function buildFlags(flags) {
-  const $box = $('<div class="flags">');
-  flags.forEach(function (f) {
-    $box.append($('<span class="flag">').addClass('flag-' + f.level).text(f.text));
-  });
-  return $box;
 }
 
 /* =====================================================
@@ -193,14 +126,11 @@ function fetchCorporations(pref, days) {
   return $.getJSON(GAS_URL, { pref: pref, days: days });
 }
 
-/** 市区町村・「訪問しにくい会社を隠す」で絞り込んだ検索結果 */
+/** 市区町村名で絞り込んだ検索結果 */
 function filteredResults() {
   const keyword = $('#city-filter').val().trim();
-  const hideHard = $('#hide-hard').prop('checked');
   return searchResults.filter(function (item) {
-    if (keyword !== '' && (item.cityName || '').indexOf(keyword) === -1) return false;
-    if (hideHard && hasWarning(cautionFlags(fullAddress(item), item.sameBuildingCount))) return false;
-    return true;
+    return keyword === '' || (item.cityName || '').indexOf(keyword) !== -1;
   });
 }
 
@@ -211,8 +141,7 @@ function buildResultCard(item) {
     $('<div class="result-main">').append(
       $('<div class="company-name">').text(item.name || ''),
       $('<div class="sub">').text(fullAddress(item)),
-      $('<div class="sub">').text(shortDate(item.assignmentDate) + ' 法人番号指定／' + (item.corporateNumber || '')),
-      buildFlags(cautionFlags(fullAddress(item), item.sameBuildingCount))
+      $('<div class="sub">').text(shortDate(item.assignmentDate) + ' 法人番号指定／' + (item.corporateNumber || ''))
     ),
     buildAddButton(item)
   );
@@ -263,7 +192,6 @@ function onSearch(event) {
       const items = data.items.filter(function (item) {
         return !data.from || (item.assignmentDate || '') >= data.from;
       });
-      countSameBuilding(items);
       // 法人番号指定日の新しい順に並べる
       searchResults = items.sort(function (a, b) {
         return (b.assignmentDate || '').localeCompare(a.assignmentDate || '');
@@ -298,7 +226,9 @@ function loadMyList() {
   list.forEach(function (c) {
     c.status = normalizeStatus(c.status) || '未訪問';
     if (STATUSES.indexOf(c.status) === -1) c.status = '未訪問';
-    if (!Array.isArray(c.visits)) c.visits = [];
+    // 前のバージョンにあった「訪問履歴」「同じ建物の社数」は使わないので消す
+    delete c.visits;
+    delete c.sameBuildingCount;
   });
   return list;
 }
@@ -326,9 +256,7 @@ function addToMyList(item) {
     postCode: item.postCode || '',
     assignmentDate: item.assignmentDate || '',
     status: '未訪問',
-    visits: [],   // 訪問履歴：{ date, result, note } の配列
     memo: '',
-    sameBuildingCount: item.sameBuildingCount || 0,
     addedAt: daysAgo(0)
   });
   saveMyList(list);
@@ -362,49 +290,14 @@ function updateCompany(corporateNumber, changes) {
 }
 
 /* =====================================================
- * 機能3：訪問の記録
+ * 機能3：ステータスとメモ
  * ===================================================== */
-/** 訪問結果を記録する（ステータスも、その結果に変わる） */
-function recordVisit(corporateNumber, result, note) {
-  const company = loadMyList().find(function (c) {
-    return c.corporateNumber === corporateNumber;
-  });
-  if (!company) return;
-  const visits = company.visits.concat([{ date: daysAgo(0), result: result, note: note }]);
-  updateCompany(corporateNumber, { visits: visits, status: result });
-}
-
-/** 訪問記録を1件消す（押し間違えたときのため） */
-function deleteVisit(corporateNumber, index) {
-  const company = loadMyList().find(function (c) {
-    return c.corporateNumber === corporateNumber;
-  });
-  if (!company) return;
-  const visits = company.visits.filter(function (v, i) { return i !== index; });
-  const changes = { visits: visits };
-  // 一番新しい記録を消したときは、ステータスを1つ前の結果に戻す
-  if (index === company.visits.length - 1) {
-    changes.status = visits.length ? visits[visits.length - 1].result : '未訪問';
-  }
-  updateCompany(corporateNumber, changes);
-}
-
-/** 訪問ボタン（不在・面談済…）が押されたとき */
-function onVisitClick() {
-  const $card = $(this).closest('.company-card');
-  const note = $card.find('.visit-note').val().trim();
-  recordVisit($card.attr('data-number'), $(this).attr('data-result'), note);
+/** ステータスのボタン（未訪問・不在…）が押されたとき */
+function onStatusClick() {
+  const number = $(this).closest('.company-card').attr('data-number');
+  updateCompany(number, { status: $(this).attr('data-status') });
   renderMyList();
   renderMap(false); // ピンの色だけ変える（表示範囲は動かさない）
-}
-
-/** 訪問記録の「✕」が押されたとき */
-function onVisitDeleteClick() {
-  const number = $(this).closest('.company-card').attr('data-number');
-  if (!confirm('この訪問記録を消しますか？')) return;
-  deleteVisit(number, Number($(this).attr('data-index')));
-  renderMyList();
-  renderMap(false);
 }
 
 /** メモが入力されたとき（1文字ごとに保存するので、保存ボタンは不要） */
@@ -512,9 +405,6 @@ function visibleList() {
 
 /** マイリストの1社分（カード）を作る */
 function buildCompanyCard(company, no) {
-  const visits = company.visits;
-  const last = visits[visits.length - 1];
-
   // 見出し：番号（地図のピンと同じ）・会社名・距離
   const $head = $('<div class="card-head">').append(
     $('<span class="card-no">').text(no),
@@ -527,56 +417,29 @@ function buildCompanyCard(company, no) {
     $head.append($('<span class="distance">').text(formatDistance(company.distance)));
   }
 
-  // 訪問の状況
-  const summary = visits.length
-    ? '訪問 ' + visits.length + ' 回・最終 ' + shortDate(last.date) + '（' + last.result + '）'
-    : 'まだ訪問していません';
-
-  // 訪問結果のボタン（押すと、今日の日付で記録される）
-  const $buttons = $('<div class="visit-buttons">');
-  VISIT_RESULTS.forEach(function (result) {
+  // ステータスのボタン（今のステータスは色が塗られる）
+  const $buttons = $('<div class="status-buttons">');
+  STATUSES.forEach(function (status) {
     $buttons.append(
-      $('<button type="button" class="visit-btn">')
-        .attr('data-result', result)
-        .toggleClass('is-current', company.status === result)
-        .text(result)
+      $('<button type="button" class="status-btn">')
+        .attr('data-status', status)
+        .toggleClass('is-current', company.status === status)
+        .text(status)
     );
   });
-
-  // 訪問履歴（新しい順）
-  const $history = $('<ul class="visit-history">');
-  visits.slice().reverse().forEach(function (v, i) {
-    const index = visits.length - 1 - i; // 元の配列での位置
-    $history.append($('<li>').append(
-      $('<span>').text(shortDate(v.date) + ' ' + v.result + (v.note ? '：' + v.note : '')),
-      $('<button type="button" class="visit-del" title="この記録を消す">').attr('data-index', index).text('✕')
-    ));
-  });
-  if (visits.length === 0) $history.append($('<li class="sub">').text('記録はまだありません'));
 
   return $('<article class="company-card">')
     .attr('data-number', company.corporateNumber)
     .attr('data-status', company.status) // CSS で色を変えるために使う
     .append(
       $head,
-      buildFlags(cautionFlags(company.address, company.sameBuildingCount)),
-      $('<div class="visit-summary">').append(
-        $('<span class="status-chip">').text(company.status),
-        $('<span>').text(summary)
-      ),
       $buttons,
-      $('<input type="text" class="visit-note" placeholder="訪問メモ（任意）">'),
       $('<div class="card-actions">').append(
-        $('<a class="btn" target="_blank" rel="noopener">').attr('href', routeUrl(company.address)).text('経路（Googleマップ）'),
-        $('<button type="button" class="btn focus-btn">').text('地図で見る')
+        $('<a class="btn" target="_blank" rel="noopener">').attr('href', routeUrl(company.address)).text('経路（Googleマップ）')
       ),
       $('<details class="card-details">').append(
-        $('<summary>').text('訪問履歴・メモ・詳細'),
-        $history,
-        $('<label class="memo-label">').append(
-          'メモ（担当者名・次にやることなど）',
-          $('<textarea class="memo-input" rows="2">').val(company.memo)
-        ),
+        $('<summary>').text('メモ・詳細'),
+        $('<textarea class="memo-input" rows="2" placeholder="担当者名・次にやることなど">').val(company.memo),
         $('<div class="sub">').text('法人番号 ' + company.corporateNumber + '／指定日 ' + company.assignmentDate + '／追加日 ' + company.addedAt),
         $('<button type="button" class="btn delete-btn">').text('マイリストから削除')
       )
@@ -615,7 +478,6 @@ function renderMyList() {
  * ===================================================== */
 // CSV の列の並びと見出し。出力と読み込みの両方でこの表を使う
 //  keepText：Excel で数字に変えられないようにする列
-//  exportOnly：出力するだけで、読み込むときは使わない列（訪問履歴から計算できるため）
 const CSV_COLUMNS = [
   { key: 'corporateNumber', label: '法人番号', keepText: true },
   { key: 'name', label: '商号' },
@@ -623,33 +485,9 @@ const CSV_COLUMNS = [
   { key: 'postCode', label: '郵便番号', keepText: true },
   { key: 'assignmentDate', label: '法人番号指定日' },
   { key: 'status', label: 'ステータス' },
-  { key: 'visitCount', label: '訪問回数', exportOnly: true },
-  { key: 'lastVisit', label: '最終訪問日', exportOnly: true },
-  { key: 'visits', label: '訪問履歴' },
   { key: 'memo', label: 'メモ' },
-  { key: 'cautions', label: '注意', exportOnly: true },
-  { key: 'sameBuildingCount', label: '同じ建物の新設法人数' },
   { key: 'addedAt', label: '追加日' }
 ];
-
-/** 訪問履歴を「2026-12-11 不在：メモ」の形で1行ずつ並べた文字列にする */
-function visitsToText(visits) {
-  return visits.map(function (v) {
-    return v.date + ' ' + v.result + (v.note ? '：' + v.note : '');
-  }).join('\n');
-}
-
-/** CSV の1マスに入れる値を取り出す */
-function csvValue(company, key) {
-  const visits = company.visits || [];
-  if (key === 'visitCount') return visits.length;
-  if (key === 'lastVisit') return visits.length ? visits[visits.length - 1].date : '';
-  if (key === 'visits') return visitsToText(visits);
-  if (key === 'cautions') {
-    return cautionFlags(company.address, company.sameBuildingCount).map(function (f) { return f.text; }).join('／');
-  }
-  return company[key];
-}
 
 /**
  * Excel で数字として扱われると困る値（法人番号・郵便番号）を ="..." の形にする。
@@ -680,8 +518,7 @@ function buildCsv(list) {
   }).join(',');
   const lines = list.map(function (c) {
     return CSV_COLUMNS.map(function (col) {
-      const value = csvValue(c, col.key);
-      return col.keepText ? csvTextCell(value) : csvCell(value);
+      return col.keepText ? csvTextCell(c[col.key]) : csvCell(c[col.key]);
     }).join(',');
   });
   return [header].concat(lines).join('\r\n') + '\r\n';
@@ -773,24 +610,6 @@ function normalizePostCode(value) {
 }
 
 /**
- * 「2026-12-11 不在：メモ」の行を訪問履歴の配列に戻す。
- * 読めない行があれば、その内容を含めたエラーを投げる。
- */
-function textToVisits(text) {
-  return text.split(/\r?\n/).filter(function (line) {
-    return line.trim() !== '';
-  }).map(function (line) {
-    const m = line.trim().match(/^(\d{4}[\/-]\d{1,2}[\/-]\d{1,2})\s+([^：:\s]+)(?:[：:](.*))?$/);
-    if (!m) throw new Error('訪問履歴「' + line + '」は「2026-12-11 不在：メモ」の形で書いてください');
-    const result = normalizeStatus(m[2]);
-    if (VISIT_RESULTS.indexOf(result) === -1) {
-      throw new Error('訪問履歴の結果「' + m[2] + '」は使えません（' + VISIT_RESULTS.join('／') + ' のどれか）');
-    }
-    return { date: normalizeDate(m[1]), result: result, note: (m[3] || '').trim() };
-  });
-}
-
-/**
  * ファイルの中身を文字列にする。
  * まず UTF-8 として読み、失敗したら Shift_JIS として読む
  * （Excel で「CSV（コンマ区切り）」を選んで保存すると Shift_JIS になるため）。
@@ -816,7 +635,7 @@ function planImport(rows, currentList) {
   const header = rows[0].map(cleanCell);
   const index = {};
   CSV_COLUMNS.forEach(function (col) {
-    index[col.key] = col.exportOnly ? -1 : header.indexOf(col.label);
+    index[col.key] = header.indexOf(col.label);
   });
   if (index.corporateNumber === -1) {
     throw new Error('「法人番号」の列が見つかりません。このアプリで出力したCSVを使ってください。');
@@ -859,9 +678,6 @@ function planImport(rows, currentList) {
     if (get('postCode') !== null) values.postCode = normalizePostCode(get('postCode'));
     if (get('assignmentDate') !== null) values.assignmentDate = normalizeDate(get('assignmentDate'));
     if (get('addedAt') !== null) values.addedAt = normalizeDate(get('addedAt'));
-    if (get('sameBuildingCount') !== null && /^\d+$/.test(get('sameBuildingCount'))) {
-      values.sameBuildingCount = Number(get('sameBuildingCount'));
-    }
     if (get('status') !== null) {
       const status = normalizeStatus(get('status'));
       if (STATUSES.indexOf(status) === -1) {
@@ -870,20 +686,11 @@ function planImport(rows, currentList) {
       }
       values.status = status;
     }
-    if (get('visits') !== null) {
-      try {
-        values.visits = textToVisits(get('visits'));
-      } catch (err) {
-        plan.errors.push(line + '行目：' + err.message);
-        return;
-      }
-    }
 
     const existing = byNumber[number];
     if (existing) {
       const changed = Object.keys(values).some(function (key) {
-        const before = existing[key] === undefined ? '' : existing[key];
-        return JSON.stringify(before) !== JSON.stringify(values[key]);
+        return (existing[key] || '') !== values[key];
       });
       if (changed) {
         Object.assign(existing, values);
@@ -900,7 +707,7 @@ function planImport(rows, currentList) {
     }
     const company = Object.assign({
       corporateNumber: number, name: '', address: '', postCode: '', assignmentDate: '',
-      status: '未訪問', visits: [], memo: '', sameBuildingCount: 0, addedAt: ''
+      status: '未訪問', memo: '', addedAt: ''
     }, values);
     if (!company.addedAt) company.addedAt = daysAgo(0);
     list.push(company);
@@ -966,7 +773,6 @@ let map = null;            // Leaflet の地図
 let markerLayer = null;    // マイリストのピンを入れておく入れ物（一括で消せる）
 let searchLayer = null;    // 検索結果の点を入れておく入れ物
 let hereLayer = null;      // 現在地の印
-let markersByNumber = {};  // 法人番号 → ピン（「地図で見る」で使う）
 let searchMarkersByNumber = {};
 let mapRunId = 0;          // 地図の描き直しが重なったとき、古い処理を止めるための番号
 let searchRunId = 0;
@@ -1059,12 +865,10 @@ function buildPopup(corporateNumber) {
     return c.corporateNumber === corporateNumber;
   });
   if (!company) return $('<div>').text('削除された会社です')[0];
-  const last = company.visits[company.visits.length - 1];
   const $box = $('<div class="popup">').append(
     $('<div class="company-name">').text(company.name),
     $('<div>').text(company.address),
-    buildFlags(cautionFlags(company.address, company.sameBuildingCount)),
-    $('<div>').text('ステータス：' + company.status + (last ? '（最終 ' + shortDate(last.date) + '）' : '')),
+    $('<div>').text('ステータス：' + company.status),
     $('<a class="btn" target="_blank" rel="noopener">').attr('href', routeUrl(company.address)).text('経路（Googleマップ）')
   );
   if (company.memo) $box.append($('<div class="popup-memo">').text(company.memo));
@@ -1084,7 +888,6 @@ function renderMap(fit) {
   let fetchedNew = false; // 新しく位置を調べた会社があったか
 
   markerLayer.clearLayers();
-  markersByNumber = {};
   if (list.length) $('#map-message').text('位置を調べています…');
   else if (!searchLayer.getLayers().length) $('#map-message').text('マイリストに追加した会社がここに表示されます。');
 
@@ -1112,7 +915,7 @@ function renderMap(fit) {
       if (!cached) fetchedNew = true;
       if (position) {
         positions.push(position);
-        markersByNumber[company.corporateNumber] = L.marker(position, {
+        L.marker(position, {
           icon: pinIcon(company.status, i + 1),
           title: company.name,
           zIndexOffset: TODO_STATUSES.indexOf(company.status) !== -1 ? 1000 : 0 // 次に行く会社を上に重ねる
@@ -1126,19 +929,6 @@ function renderMap(fit) {
     });
   }
   next(0);
-}
-
-/** カードの「地図で見る」が押されたとき */
-function onFocusClick() {
-  const number = $(this).closest('.company-card').attr('data-number');
-  const marker = markersByNumber[number];
-  if (!marker) {
-    $('#list-message').addClass('error').text('この会社は地図上の位置を特定できませんでした。');
-    return;
-  }
-  $('#map')[0].scrollIntoView({ behavior: 'smooth' });
-  map.setView(marker.getLatLng(), Math.max(map.getZoom(), 16));
-  marker.openPopup();
 }
 
 /** 現在地に青い丸を出す */
@@ -1171,7 +961,6 @@ function buildSearchPopup(item) {
     $('<div class="company-name">').text(item.name),
     $('<div>').text(fullAddress(item)),
     $('<div class="sub">').text(shortDate(item.assignmentDate) + ' 法人番号指定'),
-    buildFlags(cautionFlags(fullAddress(item), item.sameBuildingCount)),
     buildAddButton(item)
   )[0];
 }
@@ -1239,7 +1028,6 @@ $(function () {
   // 検索
   $('#search-form').on('submit', onSearch);
   $('#city-filter').on('input', function () { clearSearchMarkers(); renderResults(); });
-  $('#hide-hard').on('change', function () { clearSearchMarkers(); renderResults(); });
   $('#show-results-on-map').on('click', onShowResultsOnMap);
   // ボタンは後から作られるので、親の要素にイベントを付けておく（イベント委任）
   $('#result-list').on('click', '.add-btn', onAddClick);
@@ -1247,9 +1035,7 @@ $(function () {
 
   // マイリスト
   $('#mylist')
-    .on('click', '.visit-btn', onVisitClick)
-    .on('click', '.visit-del', onVisitDeleteClick)
-    .on('click', '.focus-btn', onFocusClick)
+    .on('click', '.status-btn', onStatusClick)
     .on('input', '.memo-input', onMemoInput)
     .on('click', '.delete-btn', onDeleteClick);
   $('#status-filter').on('change', function () { renderMyList(); renderMap(true); });
