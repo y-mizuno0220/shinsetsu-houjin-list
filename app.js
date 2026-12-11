@@ -349,7 +349,6 @@ function onLocateClick() {
   navigator.geolocation.getCurrentPosition(
     function (pos) {
       currentPosition = [pos.coords.latitude, pos.coords.longitude];
-      $('#sort').val('near');
       $msg.text('');
       showCurrentPosition();
       renderMyList();
@@ -362,39 +361,21 @@ function onLocateClick() {
   );
 }
 
-/** 並び替えのプルダウンが変わったとき */
-function onSortChange() {
-  if ($('#sort').val() === 'near' && !currentPosition) {
-    $('#sort').val('added');
-    onLocateClick(); // 現在地が分かっていなければ、先に調べる
-    return;
-  }
-  renderMyList();
-  renderMap(false);
-}
-
 /* =====================================================
  * 機能1・3：マイリストの表示（スマホ向けのカード）
  * ===================================================== */
 /**
- * 画面に出す会社の一覧（絞り込み・並び替え済み）。
+ * 画面に出す会社の一覧。現在地が分かっていれば近い順、そうでなければ追加した順。
  * 地図のピンの番号も、この並びと同じにする。
  */
 function visibleList() {
-  const filter = $('#status-filter').val();
   const cache = loadGeoCache();
-  const list = loadMyList()
-    .filter(function (c) {
-      if (filter === 'todo') return TODO_STATUSES.indexOf(c.status) !== -1;
-      if (filter === 'active') return c.status !== '見送り';
-      return true;
-    })
-    .map(function (c) {
-      const pos = cache[c.address];
-      c.distance = currentPosition && pos ? distanceMeters(currentPosition, pos) : null;
-      return c;
-    });
-  if ($('#sort').val() === 'near' && currentPosition) {
+  const list = loadMyList().map(function (c) {
+    const pos = cache[c.address];
+    c.distance = currentPosition && pos ? distanceMeters(currentPosition, pos) : null;
+    return c;
+  });
+  if (currentPosition) {
     // 距離が分からない会社（位置を特定できなかった会社）は最後にする
     list.sort(function (a, b) {
       return (a.distance == null ? Infinity : a.distance) - (b.distance == null ? Infinity : b.distance);
@@ -453,17 +434,12 @@ function renderMyList() {
     return $(this).closest('.company-card').attr('data-number');
   }).get();
 
-  const all = loadMyList();
   const list = visibleList();
-  $('#mylist-count').text(list.length === all.length ? all.length + ' 件' : list.length + ' / ' + all.length + ' 件');
+  $('#mylist-count').text(list.length + ' 件');
 
   const $list = $('#mylist').empty();
-  if (all.length === 0) {
-    $list.append($('<p class="empty">').text('まだ登録がありません。「新設法人を探す」から追加できます。'));
-    return;
-  }
   if (list.length === 0) {
-    $list.append($('<p class="empty">').text('この条件に当てはまる会社はありません。'));
+    $list.append($('<p class="empty">').text('まだ登録がありません。「新設法人を探す」から追加できます。'));
     return;
   }
   list.forEach(function (company, i) {
@@ -902,7 +878,7 @@ function renderMap(fit) {
         $('#map-message').text(notFound ? '位置を特定できなかった会社：' + notFound + ' 件' : '');
       }
       // 近い順のときは、新しく位置が分かった会社の距離を一覧にも反映する
-      if (fetchedNew && currentPosition && $('#sort').val() === 'near') {
+      if (fetchedNew && currentPosition) {
         renderMyList();
         renderMap(false);
       }
@@ -1038,8 +1014,6 @@ $(function () {
     .on('click', '.status-btn', onStatusClick)
     .on('input', '.memo-input', onMemoInput)
     .on('click', '.delete-btn', onDeleteClick);
-  $('#status-filter').on('change', function () { renderMyList(); renderMap(true); });
-  $('#sort').on('change', onSortChange);
   $('#locate-btn').on('click', onLocateClick);
 
   // CSV

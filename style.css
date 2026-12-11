@@ -13,6 +13,7 @@ body {
   background: #1d3557;
   color: #fff;
   padding: 16px 24px;
+  text-align: center;
 }
 .site-header h1 { margin: 0; font-size: 1.4rem; }
 .site-header p { margin: 2px 0 0; font-size: 0.85rem; opacity: 0.85; }
