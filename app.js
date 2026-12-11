@@ -353,11 +353,12 @@ function onCsvClick() {
  * ===================================================== */
 const GEO_KEY = 'shinsetsu_geocache'; // 住所→緯度経度 のキャッシュを保存する名前
 const GEO_API = 'https://msearch.gsi.go.jp/address-search/AddressSearch';
-const TILE_URL = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
+// 淡色地図（pale）：背景の色が薄いので、上に置くピンが目立つ
+const TILE_URL = 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png';
 
 // ステータスごとのピンの色（style.css の行の色と同じ）
 const STATUS_COLORS = {
-  '未連絡': '#7b8794',
+  '未連絡': '#f2994a',
   '連絡済': '#2f80ed',
   '商談中': '#27ae60',
   '見送り': '#c0392b'
@@ -431,12 +432,13 @@ function pinIcon(status) {
   const color = STATUS_COLORS[status] || STATUS_COLORS['未連絡'];
   return L.divIcon({
     className: 'pin',
-    html: '<svg viewBox="0 0 26 36" width="26" height="36">' +
-      '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.3 13 23 13 23s13-13.7 13-23C26 5.8 20.2 0 13 0z" fill="' + color + '" stroke="#fff" stroke-width="1.5"/>' +
+    // viewBox は元の大きさ（26×36）のまま、width/height で 1.3 倍に拡大して表示する
+    html: '<svg viewBox="-1 -1 28 38" width="36" height="49">' +
+      '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.3 13 23 13 23s13-13.7 13-23C26 5.8 20.2 0 13 0z" fill="' + color + '" stroke="#fff" stroke-width="2"/>' +
       '<circle cx="13" cy="13" r="5" fill="#fff"/></svg>',
-    iconSize: [26, 36],
-    iconAnchor: [13, 36],  // ピンの先端（下の中央）を住所の位置に合わせる
-    popupAnchor: [0, -32]
+    iconSize: [36, 49],
+    iconAnchor: [18, 48],  // ピンの先端（下の中央）を住所の位置に合わせる
+    popupAnchor: [0, -42]
   });
 }
 
